@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   pageExtensions: ["ts", "tsx"],
   async rewrites() {
     const api = process.env.NEXT_PUBLIC_API_URL ?? (process.env.NODE_ENV === "development" ? "http://localhost:3000" : undefined);
-    return api ? [{ source: "/api/:path*", destination: `${api}/api/v1/:path*` }] : [];
+    return api ? [{ source: "/api/:path*", destination: `${api}/api/:path*` }] : [];
   },
 };
 

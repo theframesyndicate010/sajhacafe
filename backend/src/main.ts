@@ -16,7 +16,7 @@ async function bootstrap(): Promise<void> {
   // Organization logo uploads arrive as bounded data URLs in the settings API.
   app.use(json({ limit: '1mb' }));
   app.use(urlencoded({ extended: true, limit: '1mb' }));
-  app.setGlobalPrefix('api/v1');
+  app.setGlobalPrefix('api');
   app.use(helmet());
   app.use(cookieParser());
   app.enableCors({

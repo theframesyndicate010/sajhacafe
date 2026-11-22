@@ -50,7 +50,7 @@ cd frontend && npm run dev
 ```
 
 - Frontend: <http://localhost:3001>
-- API health: <http://localhost:3000/api/v1/health>
+- API health: <http://localhost:3000/api/health>
 
 The health endpoint checks the database connection. The backend must remain running for login, POS, and bills to work.
 
@@ -126,7 +126,7 @@ override any of them.
 | Service    | URL                            | Notes                                        |
 | ---------- | ------------------------------ | -------------------------------------------- |
 | Frontend   | <http://localhost:3001>        | log in here                                  |
-| Backend    | <http://localhost:3000/api/v1> | Swagger UI at `/docs` outside production     |
+| Backend    | <http://localhost:3000/api> | Swagger UI at `/docs` outside production     |
 | MySQL      | `127.0.0.1:3306/sajhacafe`     | user `cafe_user`, password `cafe_local_dev_pw` |
 
 The default login is `admin@sajhacafe.test` / `sajhacafe123`, and

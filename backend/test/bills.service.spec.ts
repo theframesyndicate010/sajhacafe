@@ -30,7 +30,7 @@ describe('BillsController', () => {
       .useValue({ canActivate: () => true })
       .compile();
     app = moduleRef.createNestApplication();
-    app.setGlobalPrefix('api/v1');
+    app.setGlobalPrefix('api');
     await app.listen(0, '127.0.0.1');
   });
 
@@ -40,7 +40,7 @@ describe('BillsController', () => {
 
   async function post(path: string): Promise<Response> {
     const { port } = app.getHttpServer().address() as AddressInfo;
-    return fetch(`http://127.0.0.1:${port}/api/v1${path}`, { method: 'POST' });
+    return fetch(`http://127.0.0.1:${port}/api${path}`, { method: 'POST' });
   }
 
   // Waiters close a table from the receipt screen. A build that ships without
@@ -54,7 +54,7 @@ describe('BillsController', () => {
 
   it('still serves the neighbouring bill routes', async () => {
     const { port } = app.getHttpServer().address() as AddressInfo;
-    const response = await fetch(`http://127.0.0.1:${port}/api/v1/bills/${BILL_ID}/printed`, {
+    const response = await fetch(`http://127.0.0.1:${port}/api/bills/${BILL_ID}/printed`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ updatedAt: '2026-01-01T00:00:00.000Z' }),

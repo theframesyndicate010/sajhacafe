@@ -21,7 +21,7 @@ spec('live multi-tenant workflows (temporary fixtures)', () => {
   const roles = new Map<string, string>();
 
   async function call(path: string, options: { cookie?: string; method?: string; body?: unknown } = {}) {
-    const response = await fetch(`${baseUrl}/api/v1${path}`, {
+    const response = await fetch(`${baseUrl}/api${path}`, {
       method: options.method ?? 'GET',
       headers: {
         ...(options.cookie ? { Cookie: options.cookie } : {}),
@@ -60,7 +60,7 @@ spec('live multi-tenant workflows (temporary fixtures)', () => {
   beforeAll(async () => {
     const timestamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     app = await NestFactory.create(AppModule, { logger: ['error', 'warn'] });
-    app.setGlobalPrefix('api/v1');
+    app.setGlobalPrefix('api');
     app.use(helmet());
     app.use(cookieParser());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));

@@ -35,7 +35,7 @@ describe('SettingsController reset route', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
-    app.setGlobalPrefix('api/v1');
+    app.setGlobalPrefix('api');
     await app.init();
   });
 
