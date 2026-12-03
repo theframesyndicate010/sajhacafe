@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, ParseEnumPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { BillStatus } from '@prisma/client';
-import { IsDateString, IsString, MaxLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMinSize, IsArray, IsBoolean, IsDateString, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { Request } from 'express';
 import { AuthGuard } from '../auth/auth.guard';
 import { PermissionGuard } from '../permissions/permission.guard';
@@ -13,6 +14,19 @@ class PrintedBillDto {
 
 class BillCustomerDto {
   @IsString() @MaxLength(150) customerName!: string;
+}
+
+class BillItemQuantityDto {
+  @IsUUID() orderId!: string;
+  @IsUUID() itemId!: string;
+  @IsOptional() @IsBoolean() remove?: boolean;
+  @ValidateIf((item: BillItemQuantityDto) => item.remove !== true)
+  @IsInt() @Min(1) quantity?: number;
+}
+
+class UpdateBillItemsDto {
+  @IsArray() @ArrayMinSize(1) @ValidateNested({ each: true }) @Type(() => BillItemQuantityDto)
+  items!: BillItemQuantityDto[];
 }
 
 @Controller('bills')
@@ -42,6 +56,12 @@ export class BillsController {
   @RequirePermission('payments.create')
   updateCustomerName(@Param('id') id: string, @Body() dto: BillCustomerDto, @Req() request: Request) {
     return this.bills.updateCustomerName(id, dto.customerName, request.tenantId!);
+  }
+
+  @Post(':id/items')
+  @RequirePermission('orders.update')
+  updateItems(@Param('id') id: string, @Body() dto: UpdateBillItemsDto, @Req() request: Request) {
+    return this.bills.updateItems(id, dto.items, request.tenantId!);
   }
 
   @Post(':id/close')

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { BillStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
+import { calculateOrderTotals } from '../common/domain/order-calculations';
 
 const billSelect = {
   id: true,
@@ -23,8 +24,9 @@ const billSelect = {
       taxAmount: true,
       totalAmount: true,
       status: true,
+      paymentStatus: true,
       customer: { select: { name: true } },
-      items: { select: { id: true, menuItemId: true, itemName: true, quantity: true, unitPrice: true, totalAmount: true, notes: true } },
+      items: { select: { id: true, orderId: true, menuItemId: true, itemName: true, quantity: true, unitPrice: true, totalAmount: true, notes: true } },
       payments: { where: { status: 'COMPLETED' }, select: { id: true, method: true, amount: true, referenceNumber: true } },
     },
   },
@@ -74,6 +76,75 @@ export class BillsService {
       data: { customerName: customerName.trim() || null, printedAt: null },
     });
     return this.get(bill.id, tenantId);
+  }
+
+  async updateItems(id: string, items: Array<{ orderId: string; itemId: string; quantity?: number; remove?: boolean }>, tenantId: string) {
+    const billId = await this.prisma.$transaction(async (tx) => {
+      const bill = await tx.bill.findFirst({
+        where: { tenantId, OR: [{ id }, { orders: { some: { id } } }] },
+        select: {
+          id: true,
+          status: true,
+          orders: {
+            select: {
+              id: true,
+              status: true,
+              paymentStatus: true,
+              subtotal: true,
+              discountAmount: true,
+              taxAmount: true,
+              items: true,
+            },
+          },
+        },
+      });
+      if (!bill) throw new NotFoundException('Bill not found');
+      if (bill.status !== 'OPEN') throw new BadRequestException('A settled bill cannot be changed');
+      if (new Set(items.map((item) => item.itemId)).size !== items.length) {
+        throw new BadRequestException('An item can only be included once in an edit');
+      }
+
+      const changedQuantities = new Map<string, Map<string, number>>();
+      for (const input of items) {
+        if (input.remove !== true && (!Number.isInteger(input.quantity) || input.quantity! < 1)) {
+          throw new BadRequestException('Item quantities must be whole numbers of at least 1');
+        }
+        const order = bill.orders.find((entry) => entry.id === input.orderId);
+        if (!order || order.status !== 'SERVED' || order.paymentStatus !== 'UNPAID') {
+          throw new BadRequestException('Only served, unpaid orders can be edited');
+        }
+        const item = order.items.find((entry) => entry.id === input.itemId);
+        if (!item) throw new BadRequestException('Order item not found');
+        const quantity = input.remove === true ? 0 : input.quantity!;
+        await tx.orderItem.update({
+          where: { id: item.id },
+          data: {
+            quantity,
+            totalAmount: quantity === 0 ? 0 : quantity * Number(item.unitPrice) - Number(item.discountAmount),
+          },
+        });
+        const quantities = changedQuantities.get(order.id) ?? new Map<string, number>();
+        quantities.set(item.id, quantity);
+        changedQuantities.set(order.id, quantities);
+      }
+
+      for (const order of bill.orders) {
+        const quantities = changedQuantities.get(order.id);
+        if (!quantities) continue;
+        const totals = calculateOrderTotals({
+          items: order.items.map((item) => ({
+            quantity: quantities.get(item.id) ?? Number(item.quantity),
+            unitPrice: Number(item.unitPrice),
+          })),
+          discountAmount: Number(order.discountAmount),
+          taxEnabled: Number(order.taxAmount) > 0,
+        });
+        await tx.order.update({ where: { id: order.id }, data: totals });
+      }
+      await tx.bill.update({ where: { id: bill.id }, data: { printedAt: null } });
+      return bill.id;
+    });
+    return this.get(billId, tenantId);
   }
 
   async close(id: string, tenantId: string) {
@@ -166,7 +237,11 @@ export class BillsService {
       taxAmount: total('taxAmount'),
       totalAmount,
       customer: bill.customerName ? { name: bill.customerName } : bill.orders.map((order) => order.customer).find(Boolean) ?? null,
-      items: bill.orders.flatMap((order) => order.items),
+      items: bill.orders.flatMap((order) => order.items.filter((item) => Number(item.quantity) > 0).map((item) => ({
+        ...item,
+        orderStatus: order.status,
+        orderPaymentStatus: order.paymentStatus,
+      }))),
       payments,
     };
   }

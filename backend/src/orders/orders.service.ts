@@ -4,7 +4,7 @@ import { Request } from 'express';
 import { PrismaService } from '../common/prisma.service';
 import { calculateOrderTotals } from '../common/domain/order-calculations';
 import { assertTransition, ORDER_TRANSITIONS } from '../common/domain/state-machine';
-import { CreateOrderDto, OrderItemDto } from './dto/order.dto';
+import { CreateOrderDto, OrderItemDto, UpdateOrderItemDto } from './dto/order.dto';
 
 @Injectable()
 export class OrdersService {
@@ -167,13 +167,43 @@ export class OrdersService {
     });
   }
 
-  updateItem(itemId: string, dto: Partial<OrderItemDto>, tenantId: string) {
-    return this.prisma.orderItem.updateMany({
-      where: { id: itemId, tenantId },
-      data: {
-        ...(dto.quantity ? { quantity: dto.quantity } : {}),
-        ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
-      },
+  async updateItem(orderId: string, itemId: string, dto: UpdateOrderItemDto, tenantId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findFirstOrThrow({
+        where: { id: orderId, tenantId },
+        include: { items: true, bill: true },
+      });
+      if (order.status !== 'SERVED') throw new BadRequestException('Only served orders can be edited from the bill');
+      if (order.bill.status !== 'OPEN' || order.paymentStatus !== 'UNPAID') {
+        throw new BadRequestException('Only unpaid open bills can be edited');
+      }
+      if (dto.quantity !== undefined && (!Number.isInteger(dto.quantity) || dto.quantity < 1)) {
+        throw new BadRequestException('Item quantities must be whole numbers of at least 1');
+      }
+      const item = order.items.find((line) => line.id === itemId);
+      if (!item) throw new BadRequestException('Order item not found');
+
+      const quantity = dto.quantity ?? Number(item.quantity);
+      const updatedItem = await tx.orderItem.update({
+        where: { id: itemId },
+        data: {
+          quantity,
+          totalAmount: quantity * Number(item.unitPrice) - Number(item.discountAmount),
+          ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
+        },
+      });
+      const updatedItems = order.items.map((line) => ({
+        quantity: line.id === itemId ? quantity : Number(line.quantity),
+        unitPrice: Number(line.unitPrice),
+      }));
+      const totals = calculateOrderTotals({
+        items: updatedItems,
+        discountAmount: Number(order.discountAmount),
+        taxEnabled: Number(order.taxAmount) > 0,
+      });
+      await tx.order.update({ where: { id: orderId }, data: totals });
+      await tx.bill.update({ where: { id: order.billId }, data: { printedAt: null } });
+      return updatedItem;
     });
   }
 

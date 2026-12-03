@@ -15,7 +15,7 @@ import { Request } from 'express';
 import { AuthGuard } from '../auth/auth.guard';
 import { PermissionGuard } from '../permissions/permission.guard';
 import { RequirePermission } from '../permissions/permissions.decorator';
-import { CreateOrderDto, OrderItemDto, UpdateOrderStatusDto } from './dto/order.dto';
+import { CreateOrderDto, OrderItemDto, UpdateOrderItemDto, UpdateOrderStatusDto } from './dto/order.dto';
 import { OrdersService } from './orders.service';
 
 @Controller('orders')
@@ -73,8 +73,8 @@ export class OrdersController {
 
   @Patch(':id/items/:itemId')
   @RequirePermission('orders.update')
-  updateItem(@Param('itemId') itemId: string, @Body() dto: Partial<OrderItemDto>, @Req() request: Request) {
-    return this.orders.updateItem(itemId, dto, request.tenantId!);
+  updateItem(@Param('id') orderId: string, @Param('itemId') itemId: string, @Body() dto: UpdateOrderItemDto, @Req() request: Request) {
+    return this.orders.updateItem(orderId, itemId, dto, request.tenantId!);
   }
 
   @Delete(':id/items/:itemId')
